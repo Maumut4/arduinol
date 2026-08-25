@@ -1,0 +1,342 @@
+#include <Servo.h>
+
+// =========================
+// SENSORES DE LLAMA
+// =========================
+const int fuegoIzq = A0;
+const int fuegoCentro = A1;
+const int fuegoDer = A2;
+
+// =========================
+// SENSOR ULTRASONICO
+// =========================
+const int trigPin = 7;
+const int echoPin = 8;
+
+// =========================
+// SERVO
+// =========================
+Servo servoBoquilla;
+const int servoPin = 9;
+
+// =========================
+// BOMBA / RELE
+// =========================
+const int bombaPin = 10;
+
+// =========================
+// L298N
+// =========================
+const int ENA = 5;
+const int IN1 = 2;
+const int IN2 = 3;
+
+const int IN3 = 4;
+const int IN4 = 6;
+
+// =========================
+// CONFIGURACION
+// =========================
+
+// Menor valor = más cerca/intensa la llama
+const int UMBRAL_FUEGO = 500;
+
+// Distancia para comenzar a apagar
+const int DISTANCIA_APAGAR = 15;
+
+// Distancia mínima de seguridad
+const int DISTANCIA_SEGURA = 10;
+
+// Velocidad de los motores
+const int VELOCIDAD = 180;
+
+
+// =========================
+// CONFIGURACION INICIAL
+// =========================
+
+void setup() {
+
+  Serial.begin(9600);
+
+  // Sensores de llama
+  pinMode(fuegoIzq, INPUT);
+  pinMode(fuegoCentro, INPUT);
+  pinMode(fuegoDer, INPUT);
+
+  // Ultrasonido
+  pinMode(trigPin, OUTPUT);
+  pinMode(echoPin, INPUT);
+
+  // Bomba
+  pinMode(bombaPin, OUTPUT);
+  digitalWrite(bombaPin, LOW);
+
+  // Motores
+  pinMode(ENA, OUTPUT);
+  pinMode(IN1, OUTPUT);
+  pinMode(IN2, OUTPUT);
+
+  pinMode(IN3, OUTPUT);
+  pinMode(IN4, OUTPUT);
+
+  // Servo
+  servoBoquilla.attach(servoPin);
+  servoBoquilla.write(90);
+
+  detener();
+
+  Serial.println("Robot bombero iniciado");
+}
+
+
+// =========================
+// PROGRAMA PRINCIPAL
+// =========================
+
+void loop() {
+
+  int izquierda = analogRead(fuegoIzq);
+  int centro = analogRead(fuegoCentro);
+  int derecha = analogRead(fuegoDer);
+
+  int distancia = medirDistancia();
+
+  // Mostrar valores en monitor serial
+  Serial.print("Izq: ");
+  Serial.print(izquierda);
+
+  Serial.print(" | Centro: ");
+  Serial.print(centro);
+
+  Serial.print(" | Der: ");
+  Serial.print(derecha);
+
+  Serial.print(" | Distancia: ");
+  Serial.println(distancia);
+
+
+  // ====================================
+  // 1. ¿HAY FUEGO?
+  // ====================================
+
+  bool fuegoDetectado =
+    izquierda < UMBRAL_FUEGO ||
+    centro < UMBRAL_FUEGO ||
+    derecha < UMBRAL_FUEGO;
+
+
+  if (!fuegoDetectado) {
+
+    // No hay fuego
+    detener();
+
+    servoBoquilla.write(90);
+
+    digitalWrite(bombaPin, LOW);
+
+    delay(100);
+
+    return;
+  }
+
+
+  // ====================================
+  // 2. YA ESTA CERCA DEL FUEGO
+  // ====================================
+
+  if (centro < UMBRAL_FUEGO &&
+      distancia <= DISTANCIA_APAGAR &&
+      distancia > 0) {
+
+    detener();
+
+    apagarFuego();
+
+    return;
+  }
+
+
+  // ====================================
+  // 3. EVITAR OBSTACULOS
+  // ====================================
+
+  if (distancia > 0 && distancia < DISTANCIA_SEGURA) {
+
+    detener();
+
+    // Retrocede un poco
+    atras();
+    delay(300);
+
+    // Gira
+    girarDerecha();
+    delay(400);
+
+    detener();
+
+    return;
+  }
+
+
+  // ====================================
+  // 4. BUSCAR LA DIRECCION DEL FUEGO
+  // ====================================
+
+  if (centro < UMBRAL_FUEGO) {
+
+    // Fuego al frente
+    adelante();
+
+    servoBoquilla.write(90);
+  }
+
+  else if (izquierda < UMBRAL_FUEGO &&
+           izquierda < derecha) {
+
+    // Fuego a la izquierda
+    girarIzquierda();
+
+    servoBoquilla.write(130);
+  }
+
+  else if (derecha < UMBRAL_FUEGO) {
+
+    // Fuego a la derecha
+    girarDerecha();
+
+    servoBoquilla.write(50);
+  }
+
+  else {
+
+    detener();
+  }
+
+  delay(50);
+}
+
+
+// =====================================================
+// FUNCIONES DE MOTORES
+// =====================================================
+
+void adelante() {
+
+  analogWrite(ENA, VELOCIDAD);
+
+  digitalWrite(IN1, HIGH);
+  digitalWrite(IN2, LOW);
+
+  digitalWrite(IN3, HIGH);
+  digitalWrite(IN4, LOW);
+}
+
+
+void atras() {
+
+  analogWrite(ENA, VELOCIDAD);
+
+  digitalWrite(IN1, LOW);
+  digitalWrite(IN2, HIGH);
+
+  digitalWrite(IN3, LOW);
+  digitalWrite(IN4, HIGH);
+}
+
+
+void girarIzquierda() {
+
+  analogWrite(ENA, VELOCIDAD);
+
+  digitalWrite(IN1, LOW);
+  digitalWrite(IN2, HIGH);
+
+  digitalWrite(IN3, HIGH);
+  digitalWrite(IN4, LOW);
+}
+
+
+void girarDerecha() {
+
+  analogWrite(ENA, VELOCIDAD);
+
+  digitalWrite(IN1, HIGH);
+  digitalWrite(IN2, LOW);
+
+  digitalWrite(IN3, LOW);
+  digitalWrite(IN4, HIGH);
+}
+
+
+void detener() {
+
+  analogWrite(ENA, 0);
+
+  digitalWrite(IN1, LOW);
+  digitalWrite(IN2, LOW);
+
+  digitalWrite(IN3, LOW);
+  digitalWrite(IN4, LOW);
+}
+
+
+// =====================================================
+// SENSOR ULTRASONICO
+// =====================================================
+
+int medirDistancia() {
+
+  digitalWrite(trigPin, LOW);
+  delayMicroseconds(2);
+
+  digitalWrite(trigPin, HIGH);
+  delayMicroseconds(10);
+
+  digitalWrite(trigPin, LOW);
+
+  long duracion = pulseIn(echoPin, HIGH, 30000);
+
+  if (duracion == 0) {
+    return 999;
+  }
+
+  int distancia = duracion * 0.034 / 2;
+
+  return distancia;
+}
+
+
+// =====================================================
+// APAGAR FUEGO
+// =====================================================
+
+void apagarFuego() {
+
+  Serial.println("🔥 FUEGO DETECTADO - ACTIVANDO BOMBA");
+
+  detener();
+
+  // Activa la bomba
+  digitalWrite(bombaPin, HIGH);
+
+  // Mueve la boquilla
+  servoBoquilla.write(90);
+  delay(1000);
+
+  servoBoquilla.write(70);
+  delay(500);
+
+  servoBoquilla.write(110);
+  delay(500);
+
+  servoBoquilla.write(90);
+  delay(1000);
+
+  // Apaga la bomba
+  digitalWrite(bombaPin, LOW);
+
+  Serial.println("💧 Bomba apagada");
+
+  delay(1000);
+}
